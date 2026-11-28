@@ -6,9 +6,11 @@
  * Hermetic by design: the handler-level cases stub globalThis.fetch (no real
  * Stripe, no real Corpus call) — bad Stripe signature -> 400, valid event ->
  * correctly signed forward (2 fields, or 3 when the session carried an
- * upgrade token in client_reference_id), and Corpus 503 -> 5xx so Stripe
- * retries. The final case boots the real express mount (server.ts) to guard
- * the live bug where express.raw's Buffer lived in req.body, not req.rawBody.
+ * upgrade token in client_reference_id), Corpus 5xx -> 502/500 with a log
+ * line carrying the upstream status + body size (never the body content,
+ * the 28 Nov incident line), and the final case boots the real express mount
+ * (server.ts) to guard the live bug where express.raw's Buffer lived in
+ * req.body, not req.rawBody.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -171,6 +173,48 @@ test('Corpus answers 503 -> 5xx so Stripe retries', async () => {
 
   assert.ok(res.code >= 500 && res.code < 600, `expected 5xx, got ${res.code}: ${JSON.stringify(res.body)}`);
   assert.equal(calls.length, 1, 'the forward was attempted exactly once before failing to Stripe');
+});
+
+test('upstream 5xx failure logs the status and body size, never the body content', async () => {
+  const rawBody = makeEvent('customer.subscription.deleted', 'cus_test42');
+  // The 28 Nov incident shape: Corpus committed the grant, the claim e-mail
+  // was lost, and the forwarder saw a 502. Operators diagnose from the log
+  // line — which must carry the upstream status + body SIZE only.
+  const fixture = { error: 'UPSTREAM_FIXTURE_BODY_NEVER_LOGGED' };
+  const calls = fetchStub(502, fixture);
+
+  const logLines: string[] = [];
+  const origInfo = console.info;
+  const origWarn = console.warn;
+  const origError = console.error;
+  console.info = (...a: unknown[]) => logLines.push(a.map((x) => String(x)).join(' '));
+  console.warn = console.info;
+  console.error = console.info;
+  try {
+    const res = makeRes();
+    await handleStripeWebhook(
+      makeReq(rawBody, stripeSignature(WEBHOOK_SECRET, rawBody)),
+      res as unknown as ExpressResponse
+    );
+
+    assert.equal(res.code, 502, `expected 502, got ${res.code}: ${JSON.stringify(res.body)}`);
+    assert.equal(calls.length, 1);
+    const expectedBytes = Buffer.byteLength(JSON.stringify(fixture));
+    const line = logLines.find((l) => l.includes('forward to') && l.includes('failed'));
+    assert.ok(line, `expected a failure log line, got: ${JSON.stringify(logLines)}`);
+    assert.match(line as string, /upstream 502/);
+    assert.match(line as string, new RegExp(`body ${expectedBytes} bytes`));
+    assert.match(line as string, /event customer\.subscription\.deleted for cus_test42/);
+    // PII firewall: the upstream body content must not reach the logs.
+    assert.ok(
+      !logLines.some((l) => l.includes('UPSTREAM_FIXTURE_BODY_NEVER_LOGGED')),
+      'the upstream response body content must not be logged'
+    );
+  } finally {
+    console.info = origInfo;
+    console.warn = origWarn;
+    console.error = origError;
+  }
 });
 
 test('completed session with a client_reference_id forwards it as upgrade_token', async () => {
