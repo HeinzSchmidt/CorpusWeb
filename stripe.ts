@@ -290,7 +290,15 @@ export async function handleStripeWebhook(req: StripeWebhookRequest, res: Respon
   }
   if (corpusResp.status >= 500) {
     // 502/503 from Corpus = its Stripe lookup or database was flaky; retry.
-    console.error(`[stripe-webhook] Corpus answered ${corpusResp.status} for ${eventType}`);
+    // The 28 Nov incident (committed write + lost claim e-mail + 502 here) is
+    // diagnosed from this line, so it logs the upstream status and the
+    // response body SIZE only — never the content (PII firewall: no e-mail
+    // addresses, no customer data in logs).
+    const failureBody = await corpusResp.text().catch(() => '');
+    console.error(
+      `[stripe-webhook] forward to ${target} failed: upstream ${corpusResp.status}, ` +
+      `body ${Buffer.byteLength(failureBody)} bytes, event ${eventType} for ${stripeCustomerId}`
+    );
     res.status(502).json({ error: 'Premium endpoint error. Will retry.' });
     return;
   }
@@ -300,7 +308,8 @@ export async function handleStripeWebhook(req: StripeWebhookRequest, res: Respon
   // caller; use 500 + a loud log so the operator sees it in the health check.
   const detail = await corpusResp.text().catch(() => '');
   console.error(
-    `[stripe-webhook] Corpus answered ${corpusResp.status} (contract error?) for ${eventType}: ${detail.slice(0, 200)}`
+    `[stripe-webhook] forward to ${target} failed: upstream ${corpusResp.status} (contract error?), ` +
+    `body ${Buffer.byteLength(detail)} bytes, event ${eventType} for ${stripeCustomerId}`
   );
   res.status(500).json({ error: 'Premium endpoint contract error.' });
 }

@@ -22,20 +22,26 @@ export function CheckoutNoticePage({ kind }: { kind: 'thank-you' | 'cancelled' }
       )}
 
       <h1 className="mt-6 text-3xl font-bold tracking-tight text-[#F4FAFC]">
-        {isSuccess ? 'Payment received' : 'Checkout cancelled'}
+        {isSuccess ? 'Subscription payment received' : 'Checkout cancelled'}
       </h1>
 
       {isSuccess ? (
         <p className="mt-4 text-base leading-relaxed text-[#9CB3BE]">
-          Your Corpus Premium subscription is activating — the Stripe webhook flips the flag
-          automatically, usually within a few seconds. If this purchase had no account yet, a
-          single-use claim link (valid 72 hours) is on its way to the e-mail address used at
-          checkout; follow it to set your password and sign in.
+          Your Corpus Premium subscription is activating and will be live in a few minutes.
         </p>
       ) : (
         <p className="mt-4 text-base leading-relaxed text-[#9CB3BE]">
           Nothing was charged. You can start the secure checkout again whenever you are ready.
         </p>
+      )}
+
+      {isSuccess && (
+        <>
+          <h2 className="mt-8 text-xl font-semibold text-[#F4FAFC]">Check your email</h2>
+          <p className="mt-2 text-base leading-relaxed text-[#9CB3BE]">
+            Please check your email inbox for the single-use claim link (valid for 72 hours) and follow it to set your password and sign in. (please check spam if it hasn't arrived within 5 minutes)
+          </p>
+        </>
       )}
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">

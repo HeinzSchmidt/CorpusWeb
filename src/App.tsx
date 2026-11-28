@@ -57,7 +57,7 @@ export default function App() {
     if (isDocsRoute) {
       document.title = 'Documentation · Corpus';
     } else if (isThankYouRoute) {
-      document.title = 'Payment received · Corpus Premium';
+      document.title = 'Subscription payment received · Corpus Premium';
     } else if (isCancelRoute) {
       document.title = 'Checkout cancelled · Corpus Premium';
     }
